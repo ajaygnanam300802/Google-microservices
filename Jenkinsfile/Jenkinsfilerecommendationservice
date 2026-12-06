@@ -1,0 +1,171 @@
+pipeline {
+    agent any
+
+    tools {
+        jdk 'jdk17'
+    }
+
+    environment {
+        SCANNER_HOME = tool 'sonar-scanner'
+        DOCKER_IMAGE = 'ajaygnanam/recommendationservice'
+        IMAGE_NAME = 'recommendationservice'
+        PYTHON = 'python3'
+    }
+    stages {
+        stage ("Clean Workspace") {
+            steps {
+                cleanWs()
+            }
+        }
+        stage ("Git Checkout") {
+            steps {
+                git branch: 'main', url: 'https://github.com/ajaygnanam300802/Google-microservices.git'
+            }
+        }
+        stage ("Dependency install with ENV") {
+            steps {
+                dir('src/recommendationservice') {
+                    sh '''
+                        set -eu
+                        python3 -m venv .venv
+                        .venv/bin/python -m pip install --upgrade pip
+                        .venv/bin/pip install -r requirements.txt
+                    '''
+                }
+            }
+        }
+        stage ("Unit Test and coverage") {
+            steps {
+                dir('src/recommendationservice') {
+                    sh '''
+                        .venv/bin/python -m pytest \
+                        --junitxml=recommendation-junit.xml \
+                        --cov=. \
+                        --cov-report=xml:recommendation-test.xml \
+                        --cov-report=term \
+                        --cov-fail-under=80
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/recommendationservice/recommendation-*.xml'
+                }
+            }
+        }
+        stage ("Bandit SAST Scan"){
+            steps {
+                dir('src/recommendationservice') {
+                    sh '''
+                        .venv/bin/bandit -r .\
+                            -x ./.venv,./tests \
+                            -ll \
+                            -f json \
+                            -o bandit-report.json
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/recommendationservice'
+                }
+            }
+        }
+        stage ("SonarQube Analysis") {
+            steps {
+                dir('src/recommedationservice') {
+                    withSonarQubeEnv('sonar-server') {
+                        sh '''
+                            $SCANNER_HOME/bin/sonar-scanner \
+                                -Dsonar.projectKey=recommendationservice \
+                                -Dsonar.projectName=recommendationservice \
+                                -Dsonar.sources=. \
+                                -Dsonar.python.coverage.reportPaths=recommendation-test.xml \
+                                -Dsonar.python.xunit.reportPath=recommendation-junit.xml
+                            '''
+                    }
+                }
+            }
+        }
+        stage ("Quality Gate") {
+            steps {
+                dir('src/recommendationservice') {
+                    timeout(time: 3, unit: 'MINUTES' ) {
+                        waitForQualityGate abortPipeline: true, credentialsId: 'sonar-token'
+                    }
+                }
+            }
+        }
+        stage ("Dependency Vulnerability Scan") {
+            steps {
+                dir('src/recommendationservice') {
+                    sh '''
+                        .venv/bin/pip-audit \
+                            -r requirements.txt \
+                            -f json \
+                            -o pip-audit-report.json
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/recommendationservice/pip-audit-report.json'
+                }
+            }
+        }
+        stage ("Trivy FS Scan") {
+            steps {
+                dir('src/recommendationservice') {
+                    sh '''
+                        trivy fs . \
+                            --severity CRITICAL,HIGH \
+                            --exit-code 1 \
+                            --scanners vuln,misconfig,secret \
+                            --format json \
+                            --output trivy-fs-report.json
+                        '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/recommendationservice/trivy-fs-report.json'
+                }
+            }
+        }
+        stage ("Docker Image Build") {
+            step {
+                dir('src/recommendationservice') {
+                    env.IMAGE_TAG= "$DOCKER_IMAGE:$BUILD_NUMBER"
+                    sh "docker build -t $IMAGE_NAME ."
+                    sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                }
+            }
+        }
+        stage ("Trivy Image Scan") {
+            steps {
+                dir('src/recommendationservice') {
+                    sh '''
+                        trivy image \
+                            --severity CRITICAL, HIGH
+                            --exit-code 1
+                            --format json
+                            --o trivy-image-recommendation.json
+                            ${env.IMAGE_TAG}
+                        '''
+                }
+            }
+        }
+        stage ("Docker Push") {
+            steps {
+                script {
+                    withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
+                        sh "docker login -u "ajaygnanam" --password-stdin"
+                        sh "docker push ${env.IMAGE_TAG}"
+                        sh "docker tag ${env.IMAGE_TAG} $DOCKER_NAME:latest"
+                        sh "docker push $DOCKER_NAME:latest"
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,179 @@
+pipeline {
+    agent any
+
+    tools {
+        jdk 'jdk17'
+    }
+    
+    environment {
+        SCANNER_HOME = tool 'sonar-scanner'
+        DOCKER_NAME = 'ajaygnanam/loadgenerator'
+        IMAGE_NAME = 'loadgenerator'
+    }
+
+    stages {
+        stage ("Clean Workspace") {
+            steps {
+                cleanWs()
+            }
+        }
+        stage ("Git Checkout") {
+            steps {
+                git branch: 'main', url: 'https://github.com/ajaygnanam300802/Google-microservices.git'
+            }
+        }
+        stage ("Install Dependency") {
+            steps {
+                dir('src/loadgenerator') {
+                    sh '''
+                        set -eu
+                        python3 -m venv .venv
+                        .venv/bin/python -m pip install --upgrade pip
+                        .venv/bin/pip install -r requirements.txt
+                    '''
+                }
+            }
+        }
+        stage ("Unit Testing and Coverage") {
+            steps {
+                dir('src/loadgenerator') {
+                    sh '''
+                    .venv/bin/python -m pytest \
+                        --junit.xml=loadgenerator-test.xml \
+                        --cov=. \
+                        --cov-report=xml:loadgenerator-cov.xml
+                        --cov-report=term \
+                        --cov-fail-under=80
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/loadgenerator/loadgenerator-*.xml'
+                }
+            }
+        }
+        stage ("Bandit SAST Scan") {
+            steps {
+                dir('src/loadgenerator') {
+                    sh '''
+                    .venv/bin/bandit -r . \
+                        -x ./.venv,./tests \
+                        -ll \
+                        -f json
+                        -o loadgenerator-bandit.json 
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/loadgenerator/loadgenerator-bandit.json'
+                }
+            }
+        }
+        stage ("SonarQube Analysis") {
+            steps {
+                dir('src/loadgenerator') {
+                    withSonarQubeEnv('sonar-server') {
+                        sh '''
+                            $SCANNER_HOME/bin/sonar-scanner \
+                            -Dsonar.projectKey=loadgenerator \
+                            -Dsonar.projectName=loadgenerator \
+                            -Dsonar.sources=. \
+                            -Dsonar.python.coverage.reportPaths=loadgenerator-cov.xml \
+                            -Dsonar.python.xunit.reportPath=loadgenerator-test.xml \
+                            -Dsonar.exclusions= .venv/**,tests/**
+                        '''
+                    }
+                }
+            }
+        }
+        stage ("Quality Gate") {
+            steps {
+                timeout(time: 3, unit: 'MINUTES') {
+                    waitForQualityGate abortpipeline: true, credentialsId: 'sonar-token'
+                }
+            }
+        }
+        stage ("Dependency Vulnerability Scan") {
+            steps {
+                dir('src/loadgenerator') {
+                    sh '''
+                    .venv/bin/pip-audit \
+                        -r requirement.txt \
+                        -f json \
+                        -o pip-audit-loadgenerator.json
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/loadgenerator/pip-audit-loadgenerator.json'
+                }
+            }
+        }
+        stage ("Trivy FS Scan") {
+            steps {
+                dir('src/loadgenerator') {
+                    sh '''
+                    trivy fs .\
+                        --severity CRITICAL,HIGH \
+                        --scanners vuln,misconfig,secret \
+                        --exit-code 1 \
+                        --format json \
+                        --output trivy-fs-loadgenerator.json
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/loadgenerator/trivy-fs-loadgenerator.json'
+                }
+            }
+        }
+        stage ("Docker Image Build") {
+            steps {
+                dir('src/loadgenerator') {
+                    script {
+                        env.IMAGE_TAG= "$DOCKER_NAME:$(BUILD_NAME)"
+                        sh "docker build -t $IMAGE_NAME ."
+                        sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                    }
+
+                }
+            }
+        }
+        stage ("Trivy Image Scan") {
+            steps {
+                dir('src/loadgenerator') {
+                    sh '''
+                        trivy image \
+                            --severity HIGH,CRITICAL \
+                            --exit-code 1 \
+                            --format json \
+                            --output trivy-image-loadgenerator.json \
+                            ${env.IMAGE_TAG}
+
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/loadgenerator/trivy-image-loadgenerator.json'
+                }
+            }
+        }
+        stage ("Docker Push") {
+            steps {
+                withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
+                    sh '''
+                    docker login -u "ajaygnanam" --password-stdin
+                    docker push ${env.IMAGE_TAG}
+                    docker tag ${env.IMAGE_TAG} $DOCKER_IMAGE:latest
+                    docker push $DOCKER_IMAGE:latest
+                    '''
+                }
+            }
+        }
+    }
+}

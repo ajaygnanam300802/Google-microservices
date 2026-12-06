@@ -1,0 +1,120 @@
+pipeline {
+    agent any
+
+    tools {
+        jdk 'jdk21'
+    }
+
+    environment {
+        SONARQUBE_SERVER = 'sonarqube-server'
+        DOCKER_NAME = 'ajaygnanam/adservice'
+        IMAGE_NAME = 'adservice'
+    }
+
+    stages {
+        stage ("Clean Workspace") {
+            steps {
+                cleanWs()
+            }
+        }
+        stage ("Git Checkout") {
+            steps {
+                git branch: 'main', url: 'https://github.com/ajaygnanam300802/Google-microservices.git'
+            }
+        }
+        stage ("Gradle Build") {
+            steps {
+                dir('src/adservice') {
+                    sh '''
+                        set -eu
+                        chmod +x gradlew
+                        ./gradlew clean test downloadRepos --no-daemon
+                    '''
+                }
+            }
+            post {
+                always {
+                    junit(
+                        testResults: '**/build/test-results/test/*.xml'
+                    )
+                }
+            }
+        }
+        stage ("SonarQube Analysis") {
+            steps {
+                dir('src/adservice') {
+                    withSonarQubeEnv("${SONARQUBE_SERVER}") {
+                        sh '''
+                            ./gradlew sonar --no-daemon
+                        '''
+                    }
+                }
+            }
+        }
+        stage ("Quality Gate") {
+            steps {
+                timeout(time: 10, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true, credentialsId: 'sonar-token'
+                }
+            }
+        }
+        stage ("Trivy FS Scan") {
+            steps {
+                dir('src/adservice') {
+                    sh '''
+                        trivy fs . \
+                        --severity CRITICAL,HIGH \
+                        --scanners vuln,misconfig,secret \
+                        --exit-code 1 \
+                        --format table \
+                        --output trivy-fs-adservice.txt || true
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/adservice/trivy-fs-adservice.txt'
+                }
+            }
+        }
+        stage ("Docker Image") {
+            steps {
+                dir('src/adservice') {
+                    script {
+                        env.IMAGE_TAG = "$DOCKER_IMAGE:${BUILD_NUMBER}"
+                        sh "docker build -t $IMAGE_NAME ."
+                        sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                    }
+                }
+            }
+        }
+        stage ("Trivy Image Scan") {
+            steps {
+                dir("src/adservice") {
+                    sh "trivy image -f table -o trivy-image-adservice.txt ${env.IMAGE_TAG}"
+                    sh "trivy image -f json -o trivy-image-adservice.json ${env.IMAGE_TAG}"
+                    sh "trivy image --exit-code 1 --severity CRITICAL,HIGH ${env.IMAGE_TAG} || true"
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/adservice/trivy-image-adservice.*'
+                }
+            }
+        }
+        stage ("Docker Push") {
+            steps {
+                dir('src/adservice') {
+                    withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
+                        sh '''
+                            docker login -u ajaygnanam --password-stdin
+                            docker push ${env.IMAGE_TAG}
+                            docker tag ${env.IMAGE_TAG} $DOCKER_NAME:latest
+                            docker push $DOCKER_NAME:latest
+                        '''
+                    }
+                }
+            }
+        }
+     }
+}

@@ -1,0 +1,159 @@
+pipeline {
+    agent any
+
+    tools {
+        go'go1.25'
+    }
+
+    environment {
+        SCANNER_HOME= tool 'sonar-scanner'
+        IMAGE_NAME= checkoutservice
+        DOCKER_NAME= ajaygnanam/checkoutservice
+        GO_BIN_PATH= '$(go env GOPATH)/bin'
+    }
+    stages {
+        stage ("Clean Workspace") {
+            steps {
+                cleanWs()
+            }
+        }
+        stage ("Git Checkout") {
+            steps {
+                git branch: 'main', url: 'https://github.com/ajaygnanam300802/Google-microservices.git'
+            }
+        }
+        stage ("Go Security Check") {
+            steps {
+                dir('src/checkoutservice') {
+                    sh '''
+                        export PATH="$PATH:$(go env GOPATH)/bin"
+                        if ! command -v gosec >/dev/null 2>&1; then
+                            go install github.com/securego/gosec/v2/cmd/gosec@latest
+                        fi
+                        gosec -fmt=sonarqube -out=gosec-report.json --no-fail ./...
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/checkoutservice/gosec-report.json'
+                }
+            }
+        }
+        stage ("Go unit Test") {
+            steps {
+                dir('src/checkoutservice') {
+                    sh "go test -v -coverprofile=coverage.out ./... > test-report.json || true"
+                }
+            }
+        }
+        stage ("Sonar Qube Analysis") {
+            steps {
+                dir('src/checkoutservice') {
+                    withSonarQubeEnv('sonar-server') {
+                        sh '''
+                            ${SCANNER_HOME}/bin/sonar-scanner \
+                            -Dsonar.projectKey=checkoutservice
+                            -Dsonar.projectName=checkoutservice
+                            -Dsonar.sources=. \
+                            -Dsonar.go.tests.reportPaths=test-report.json
+                            -Dsonar.go.coverage.reportPaths=coverage.out
+                            -Dsonar.go.gosec.reportPaths=gosec-report.json
+                        '''
+                    }
+                }
+            }
+        }
+        stage ("Quality Gate Metrix") {
+            steps {
+                script {
+                    timeout(time: 5, unit: 'MINUTES') {
+                        waitForQualityGate abortPipeline: true, credentialsId: 'sonar-token'
+                    }
+                }
+            }
+        }
+        stage ('GO Build') {
+            steps {
+                dir('src/checkoutservice') {
+                    sh "CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o app ."
+                }
+            }
+        }
+        stage ('Go Dependency Check') {
+            steps {
+                dir('src/checkoutservice') {
+                    script {
+                        sh '''
+                        export PATH=$PATH:$(go env GOPATH)/bin
+                        if ! command -v govulncheck >/dev/null 2>&1; then
+                            go install golang.org/x/vuln/cmd/govulncheck@latest
+                        fi
+                        export PATH=$PATH:$(go env GOPATH)/bin
+                        govulncheck ./... || true
+                        '''
+                    }
+                }
+            }
+        }
+        stage ("Trivy File System Scan") {
+            steps {
+                dir('src/checkoutservice') {
+                    sh '''
+                        trivy fs .\
+                            --scanners vuln,secret,misconfig \
+                            --severity HIGH,CRITICAL \
+                            --exit-code 1 \
+                            --format table
+                            > trivy-fs-report.txt || true
+                            '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/checkoutservice/trivy-fs-report.txt'
+                }
+            }
+        }
+        stage (Docker Image Build) {
+            steps {
+                dir('src/checkoutservice') {
+                    script {
+                        env.IMAGE_TAG= $DOCKER_NAME:${BUILD_NUMBER}
+                        sh "docker build -t $IMAGE_NAME ."
+                        sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"   
+                    }
+                }
+            }
+        }
+        stage ("Trivy Image Scan") {
+            steps {
+                dir('src/checkoutservice') {
+                    script {
+                        sh '''
+                        trivy image -f table -o trivy-image-checkoutservice.txt ${env.IMAGE_TAG} 
+                        trivy image -f json -o trivy-image-checkoutservice.json ${env.IMAGE_TAG}
+                        trivy image --exit-code 1 --severity HIGH,CRITICAL ${env.IMAGE_TAG} || true
+                        '''
+                    }
+                }
+            }
+        }
+        stage ("Docker Push") {
+            steps {
+                dir('src/checkoutservice') {
+                    script {
+                        withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
+                            sh "docker login -u ajaygnanam --password-stdin"
+                            sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                            sh "docker push ${env.IMAGE_TAG}"
+                            sh "docker tag $IMAGE_NAME $DOCKER_NAME:latest"
+                            sh "docker push $DOCKER_NAME:latest"
+                            
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

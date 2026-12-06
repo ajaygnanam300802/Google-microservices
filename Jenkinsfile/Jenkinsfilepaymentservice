@@ -1,0 +1,121 @@
+pipeline {
+    agent any 
+
+    tools {
+        jdk 'jdk17'
+        nodejs 'node20'
+    }
+
+    environment {
+        SCANNER_HOME= tool 'sonar-server'
+        DOCKER_IMAGE=ajaygnanam/paymentservice
+        IMAGE_NAME=paymentservice
+    }
+
+    stages {
+        stage ("Clean Workspace") {
+            steps {
+                cleanWs()
+            }
+        }
+        stage ("Git Checkout") {
+            steps {
+                git branch: 'main', url: 'https://github.com/ajaygnanam300802/Google-microservices.git'
+            }
+        }
+        stage ("Install and Test") {
+            steps {
+                dir('src/paymentservice') {
+                    sh "npm ci "
+                    sh "npm test || true"
+                }
+            }
+        }
+        stage ("SonarQube Analysis") {
+            steps{
+                dir('src/paymentservice') {
+                    withSonarQubeEnv('sonar-server') {
+                        sh '''
+                            $SCANNER_HOME/bin/sonar-scanner \
+                                -Dsonar.projectKey=paymentservice \
+                                -Dsonar.projectName=paymentservice \
+                                -Dsonar.sources= .
+                            '''
+                    }
+                }
+            }
+        }
+        stage ("Quality Gate") {
+            steps {
+                script {
+                    timeout(time: 3, unit: 'MINUTES') {
+                        waitForQualityGate abortPipeline: true, credentialsId: 'sonar-token'
+                    }
+                }
+            }
+        }
+        stage ("OWASP FS Scan") {
+            steps {
+                dir('src/paymentservice') {
+                    odcInstallation: 'dp-check',
+                     dependencyCheck additionalArguments: '''
+                    --scan ./
+                    --disableYarnAudit
+                    --disableNodeAudit
+                    ''',
+                    dependencyCheckPublisher pattern: '**/dependency-check-report.xml',
+
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/paymentservice/dependency-check-report.xml'
+                }
+            }
+        }
+        stage ("Trivy FS scan") {
+            steps {
+                dir('src/paymentservice') {
+                    sh "trivy fs . --format table --severity CRITICAL,HIGH --scanners vuln,misconfig,secret >trivy-fs-payment.txt || true" 
+                    sh "trivy fs . --format table --severity CRITICAL,HIGH --exit-code 1 --scanners vuln,misconfig,secret || true"
+                    
+                }
+            }
+        }
+        stage ("Docker Build") {
+            steps {
+                dir('src/paymentservice') {
+                    script {
+                            env.IMAGE_TAG= "$DOCKER_IMAGE:$(BUILD_NUMBER)"
+                            sh "docker build -t $IMAGE_NAME ."
+                            sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                    }
+                }
+            }
+        }
+        stage ("Trivy Image Scan") {
+            steps {
+                dir('src/paymentservice') {
+                    sh "trivy image --format table -o trivy-image-payment.txt ${env.IMAGE_TAG}"
+                    sh "trivy image --format json -o trivy-image-payment.json ${env.IMAGE_TAG}"
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/paymentservice/trivy-image-payment.*'
+                }
+            }
+        }
+        stage ("Docker Push") {
+            steps {
+                dir('src/paymentservice') {
+                    withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
+                        sh "docker login -u ajaygnanam --password-stdin"
+                        sh "docker push ${env.IMAGE_TAG}"
+                        sh "docker tag ${IMAGE_NAME} ${DOCKER_NAME}:latest"
+                    }
+                }
+            }
+        }
+    }
+}

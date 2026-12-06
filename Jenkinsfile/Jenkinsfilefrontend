@@ -1,0 +1,179 @@
+pipeline {
+    agent any
+
+    tools {
+        go 'go1.25'
+    }
+
+    environment {
+        SCANNER_HOME = tool 'sonar-scanner'
+        DOCKER_NAME = 'ajayaj3008/frontend'
+        IMAGE_NAME = 'frontend'
+        GO_BIN_PATH = '$(go env GOPATH)/bin'
+    }
+
+    stages {
+        stage("Clean Workspace") {
+            steps {
+                cleanWs ()
+            }
+        }
+        stage("GIT checkout") {
+            steps {
+                git branch: 'main', url: 'https://github.com/ajaygnanam300802/Google-microservices.git'
+            }
+        }
+        stage("Go Security Scan") {
+            steps {
+                dir('src/frontend') {
+                    script {
+                        sh '''
+                        export PATH= "$PATH:$(go env GOPATH)/bin"
+                        if ! command -v gosec &> /dev/null;  then
+                        gosec install github.com/securego/gosec/v2/cmd/gosec@latest
+                        fi
+
+                        gosec -fmt=sonarqube -out=gosec-report.json -no-fail ./...
+                        '''
+                    }
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/frontend/gosec-report.json'
+                }
+            }
+        }
+        stage("Go unit Test") {
+            steps {
+                dir('src/frontend') {
+                    sh '''
+                    go test -v -coverprofile=coverage.out ./...
+                    '''
+                }
+            }
+        post {
+                always {
+                    archiveArtifacts 'src/frontend/coverage.out'
+                }
+            }
+        }
+        
+        stage ("Sonarqube Analysis") {
+            steps {
+                dir ('src/frontend') {
+                // 'SonarQubeServer' must match the server name in Manage Jenkins -> System
+                withSonarQubeEnv('SonarQubeServer') {
+                    sh '''
+                    ${SCANNER_HOME}/bin/sonar-scanner \
+                        -Dsonar.projectKey=frontend \
+                        -Dsonar.projectName=frontend \
+                        -Dsonar.sources=. \
+                        -Dsonar.go.coverage.reportPaths=coverage.out \
+                        -Dsonar.go.tests.reportPaths=gosec-report.json 
+                        '''
+                    }
+                }
+            }
+        }
+        stage ("Quality Gate Metrix") {
+            steps {
+                timeout(time: 3, unit: 'MINUTES') {
+                    // Fails the pipeline if the SonarQube Quality Gate fails
+                    waitForQualityGate abortPipeline: true, credentialsId: 'sonarqube-token'
+                }
+            }
+        }
+        stage ('Go Build') {
+            steps {
+                dir('src/frontend') {
+                    sh '''
+                    CGO_ENABLED=0 go build -o app .
+                    '''
+                }
+            }
+        }
+        stage ('Go Dependency Check') {
+            steps {
+                dir('src/frontend') {
+                    script {
+                        sh'''
+                        export PATH= "$PATH:$(go env GOPATH)/bin"
+
+                        if ! command -v govulncheck &> /dev/null; then
+                        go install golang.org/x/vuln/cmd/govulncheck@latest
+                        fi
+
+                        echo "Running govulncheck on dependencies..."
+                        export PATH= "$PATH:$(go env GOPATH)/bin"
+                        govulncheck ./... || true
+                        '''
+                    }
+                }
+            }                   
+        }
+        stage ('Trivy File Scan') {
+            steps {
+                dir('src/frontend') {
+                    script {
+                        sh '''
+                        trivy fs . \
+                        --severity HIGH,CRITICAL \
+                        --exit-code 1 \
+                        --scanners vuln,secret,misconfig \
+                        > trivy-fs-report.txt || true
+
+                        '''
+                    }
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/frontend/trivy-fs-report.txt'
+                }
+            }
+        }
+        stage(Docker Build) {
+            steps {
+                dir('src/frontend') {
+                    script {
+                        env.IMAGE_TAG = "$DOCKER_NAME:${BUILD_NUMBER}"
+                        sh "docker build -t $IMAGE_NAME ."
+                        sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                    }
+                }
+            }
+        }
+        stage(Trivy Image Scan) {
+            steps {
+                dir('src/frontend') {
+                    script {
+                        sh '''
+                        trivy image -f json -o trivy-image-frontend.json ${env.IMAGE_TAG}
+                        trivy image -f table -o trivy-image-frontend.txt ${env.IMAGE_TAG}
+                        trivy image --exit-code 1 --severity HIGH,CRITICAL ${env.IMAGE_TAG} || true 
+                        '''
+                    }
+                }
+            }
+
+        }
+        stage(Docker Tag and Push) {
+            steps {
+                dir('src/frontend') {
+                    script {
+                        withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
+                            sh '''
+                            echo "$dockerpwd" | docker login \
+                                -u ajaygnanam \
+                                --password-stdin
+                            '''
+                            sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                            sh "docker push ${env.IMAGE_TAG}"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

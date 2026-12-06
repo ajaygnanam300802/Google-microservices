@@ -1,0 +1,161 @@
+pipeline {
+    agent any
+
+    tools {
+        go 'go1.25'
+    }
+
+    environment {
+        SCANNER_HOME = tool 'sonar-scanner'
+        DOCKER_NAME = 'ajaygnanam/productcatalogservice'
+        IMAGE_NAME = productcatalogservice
+        GO_BIN_PATH = '$(go env GOPATH)/bin'
+    }
+    stages {
+        stage ('Clean Workspace') {
+            steps {
+                cleanWs()
+            }
+        }
+        stage ('Git Checkout') {
+            steps {
+                git branch: 'main', url: 'https://github.com/ajaygnanam300802/Google-microservices.git'
+            }
+        }
+        stage ('Go security Check') {
+            steps {
+                dir ('src/productcatalogservice') {
+                    script {
+                        sh '''
+                        export PATH= "$PATH:$(go env GOPATH)/bin"
+                        if ! command -v gosec >/dev/null 2>&1; then
+                            echo 'Installing gosec'
+                            go install github.com/securego/gosec/v2/cmd/gosec@latest
+                        fi
+                        gosec -fmt=sonarqube -out=gosec-report.json --no-fail ./...
+
+                        '''
+                    }
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/productcatalogservice/gosec-report.json'
+                }
+            }
+        }
+        stage ('GO Unit Test') {
+            steps {
+                dir('src/productcatalogservice') {
+                    sh '''
+                    go test -v -race -coverprofile=coverage.out ./...
+                    '''
+                }
+            }
+            post {
+                always {
+                   archiveArtifacts 'src/productcatalogservice/coverage.out'
+                }
+            }
+        }
+        stage ('SonarQube Analysis') {
+            steps {
+                dir('src/productcatalogservice') {
+                    withSonarQubeEnv('SonarQube-Server') {
+                        sh '''
+                            -Dsonar.projectKey=productcatalogservice \
+                            -Dsonar.projectName=productcatalogservice \
+                            -Dsonar.sources=. \
+                            -Dsonar.externalIssuesReportPaths=gosec-report.json \
+                            -Dsonar.go.coverage.reportPaths=coverage.out
+                        '''
+                    }
+                }
+            }
+        }
+        stage ('Quality Gate'){
+            steps {
+                timeout(time: 3, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true, credentialsId: 'sonar-token'
+                }
+            }
+        }
+        stage ('Go build') {
+            steps {
+                dir('src/productcatalogservice') {
+                    sh '''
+                        CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o bin/${APP_NAME} .
+                    '''
+                }
+            }
+        }
+        stage ('Go Dependency Check') {
+            steps {
+                dir ('src/productcatalogservice') {
+                    sh '''
+                    export PATH=$PATH:$(go env GOPATH)/bin
+                    if ! command -v govulncheck >/dev/null 2>&1; then
+                        go install golang.org/x/vuln/cmd/govulncheck@latest
+                    fi
+                    govulncheck -format json ./...
+                    '''
+                }
+            }
+        }
+        stage ('Trivy File scan') {
+            steps {
+                dir('src/productcatalogservice') {
+                    script {
+                        sh '''
+                            trivy fs . \
+                                --scanners vuln,misconfig,secret \
+                                --severity HIGH,CRITICAL \
+                                --format table \
+                                > trivy-fs.txt || true
+                            '''
+                    }
+
+                }
+            }
+        }
+        stage ('Docker Build') {
+            steps {
+                dir('src/productcatalogservice') {
+                    script {
+                        "env.IMAGE_TAG = $DOCKER_NAME:${BUILD_NUMBER}"
+                        sh "docker build -t $IMAGE_NAME ."
+                        sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                    }
+                }
+            }
+        }
+        stage ('Trivy Image scan') {
+            steps {
+                dir('src/productcatalogservice') {
+                    script {
+                        sh '''
+                        trivy image -f json -o trivy-image-productcatalogservice.json ${env.IMAGE_TAG}
+                        trivy image -f table -o trivy-image-productcatalogservice.txt ${env.IMAGE_TAG}
+                        trivy image --exit-code 1 --severity HIGH,CRITICAL ${env.IMAGE_TAG} || true
+                        '''
+                    }
+                }
+            }
+        }
+        stage ('Docked Tag and Push') {
+            steps {
+                dir('src/productcatalogservice') {
+                    script {
+                        withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
+                             sh "docker login -u ajaygnanam --password-stdin"
+                             sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                             sh "docker push ${env.IMAGE_TAG}"
+                             sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}:latest"
+                             sh "docker push ${env.IMAGE_TAG}:latest"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,129 @@
+pipeline {
+    agent any
+
+    tools {
+        nodejs 'node20'
+        jdk 'jdk17'
+    }
+
+    environment {
+        SCANNER_HOME = tool 'sonar-scanner'
+        DOCKER_IMAGE = 'ajaygnanam/currencyservice'
+        IMAGE_NAME = 'currencyservice'
+    }
+
+    stages {
+        stage ("Clean Workspace") {
+            steps {
+                cleanWs()
+            }
+        }
+        stage ("Git Checkout") {
+            steps {
+                git branch: 'main', url: 'https://github.com/ajaygnanam300802/Google-microservices.git'
+            }
+        }
+        stage ("Install and test") {
+            steps {
+                dir('src/currencyservice') {
+                    sh 'npm ci --no-audit'
+                    sh 'npm test --coverage || true'
+                }
+            }
+        }
+        stage ("SonarQube Analysis") {
+            steps {
+                dir('src/currencyservice') {
+                    withSonarQubeEnv('sonar-server') {
+                        sh '''
+                        $SCANNER_HOME/bin/sonar-scanner \
+                            -Dsonar.projectKey=currencyservice \
+                            -Dsonar.projectName=currencyservice \
+                            -Dsonar.sources=.
+                        '''
+                    }
+                }
+            }
+        }
+        stage ("Quality Gate Metric") {
+            steps {
+                timeout(time: 3, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline:true
+                }
+            }
+        }
+        stage ("OWASP Dependency scan") {
+            steps {
+                dir('src/currencyservice') {
+                    dependencyCheck(
+                        odcInstallation: 'dp-check',
+                        additionalArguments: '''
+                            --scan ./
+                             --disableYarnAudit
+                             --disableNodeAudit
+                        '''
+                    )
+                    dependencyCheckPublisher(
+                        pattern: '**/dependency-check-report.xml',
+                        stopBuild: true,
+                        failedTotalCritical: 0
+                    )
+                }
+            }
+        }
+        stage("Trivy FS Scan") {
+            steps {
+                dir('src/currencyservice') {
+                    sh "trivy fs --format table --severity CRITICAL,HIGH --scanners vuln,secret -o trivy-fs-report.txt ."
+                    sh "trivy fs --format table --severity CRITICAL --exit-code 1 --scanners vuln,secret ."
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts artifacts: 'src/currencyservice/trivy-fs-report.txt'
+                }
+            }
+        }
+        stage ("Docker Build") {
+            steps {
+                dir('src/currencyservice') {
+                    script {
+                        env.IMAGE_TAG = "$DOCKER_NAME:${BUILD_NUMBER}"
+                        sh "docker build -t $IMAGE_NAME ."
+                        sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                    }
+                }
+            }
+        }
+        stage ("Trivy Image Scan") {
+            steps {
+                dir('src/currencyservice') {
+                    sh '''
+                        trivy image -f json -o trivy-image-currency.json ${IMAGE_TAG}
+                        trivy image -f table -o trivy-image-currency.txt ${IMAGE_TAG}
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/currencyservice/trivy-image-currency.*'
+                }
+            }
+        }
+        stage ("Docker Tag and Push") {
+            steps {
+                dir(src/currencyservice) {
+                    withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
+                        sh '''
+                            docker login -u ajaygnanam --password-stdin
+                            docker tag $IMAGE_NAME ${env.IMAGE_TAG}
+                            docker push ${env.IMAGE_TAG}
+                            docker tag $IMAGE_NAME ${DOCKER_NAME}:latest
+                            docker push ${DOCKER_NAME}:latest
+                        '''
+                    }
+                }
+            }
+        }
+    }
+}

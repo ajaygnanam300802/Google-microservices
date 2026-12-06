@@ -1,0 +1,136 @@
+pipeline {
+    agent any 
+
+    tools {
+        dotnetsdk 'dotnet9'
+    }
+    environment {
+        SCANNER_HOME = tool 'sonar-server'
+        DOCKER_IMAGE = 'ajaygnanam/cartservice'
+        IMAGE_NAME = 'cartservice'
+    }
+
+    stages {
+        stage ("Clean Workspace") {
+            steps {
+                cleanWs()
+            }
+        }
+        stage ("Git Checkout") {
+            steps {
+                git branch: 'main', url: 'https://github.com/ajaygnanam300802/Google-microservices.git'
+            }
+        }
+        stage ("SonarQube Analysis") {
+            steps {
+                dir('src/cartservice') {
+                    withSonarQubeEnv('sonar-server') {
+                        sh '''
+                            dotnet sonarscanner begin \
+                            /k:"cartservice" \
+                            /n:"cartservice" \
+                            /d:sonar.host.url="\${SONAR_HOST_URL}" \
+                            /d:sonar.token="\${SONAR_AUTH_TOKEN}" \
+                            /d:sonar.cs.opencover.reportsPaths="coverage-cartservice.xml"
+                        '''
+                        sh 'dotnet build --no-restore --configuration Release'
+                        sh 'dotnet sonarscanner end /d:sonar.token="\${SONAR_AUTH_TOKEN}"'
+                    }
+                }
+            }
+        }
+        stage ("Quality Gate") {
+            steps {
+                timeout(time: 3, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true, credentialsId: 'sonar-token'
+                }
+            }
+        }
+        stage ("Build and Test") {
+            steps {
+                dir('src/cartservice/src') {
+                    sh '''
+                        dotnet restore 
+                        dotnet build --no-incremental
+                        dotnet test --logger:trx
+                    '''
+                }
+            }
+        }
+        stage ("Dependency Check") {
+            steps {
+                dir('src/cartservice') {
+                    dependencyCheck (
+                        odcInstallation: 'dp-check',
+                        additionalArguments: '''
+                        --scan ./
+                        --format XML
+                        --out dependency-check-report.xml 
+                    '''
+                    )
+                    dependencyCheckPublisher pattern: 'dependency-check-cartservice.xml'
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/cartservice/dependency-check-cartservice.xml'
+                }
+            }
+        }
+        stage ("Trivy FS scan") {
+            steps {
+                dir('src/cartservice') {
+                    sh '''
+                        trivy fs .\
+                        --severity CRITICAL,HIGH \
+                        --scanners vuln,misconfig,secret \
+                        --format table
+                        --exit-code 1 \
+                        -o trivy-fs-cartservice.txt || true
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/cartservice/trivy-fs-cartservice.txt'
+                }
+            }
+        }
+        stage ("Docker Image") {
+            steps {
+                dir('src/cartservice') {
+                    script {
+                        env.IMAGE_TAG = "$DOCKER_IMAGE:${BUILD_NUMBER}"
+                        sh "docker build -t $IMAGE_NAME ."
+                        sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                    }
+                }
+            }
+        }
+        stage ("Trivy Image Scan") {
+            steps {
+                dir('src/cartservice') {
+                    sh "trivy image -f table -o trivy-image-cartservice.txt ${env.IMAGE_TAG}"
+                    sh "trivy image -f json -o trivy-image-cartservice.json ${env.IMAGE_TAG}"
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/cartservice'
+                }
+            }
+        }
+        stage ("Docker Push") {
+            steps {
+                dir('src/cartservice') {
+                    withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
+                        sh "docker login -u ajaygnanam --password-stdin"
+                        sh "docker push ${env.IMAGE_TAG}"
+                        sh "docker tag ${env.IMAGE_TAG} $DOCKER_NAME:latest"
+                        sh "docker push $DOCKER_NAME:latest"
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,178 @@
+pipeline {
+    agent any
+
+    tools {
+        jdk 'jdk17'
+    }
+
+    environment {
+        SCANNER_HOME = tool 'sonar-server'
+        DOCKER_NAME = 'ajaygnanam/emailservice'
+        IMAGE_NAME =  'emailservice'
+        PYTHON = 'python3'
+    }
+    stages {
+        stage ("Clean Workspace") {
+            steps {
+                cleanWs()
+            }
+        }
+        stage ("Git checkout") {
+            steps {
+                git branch: 'main', url: 'https://github.com/ajaygnanam300802/Google-microservices.git'
+            }
+        }
+        stage ("Install Dependency") {
+            steps {
+                dir('src/emailservice') {
+                    sh '''
+                        set -eu
+                        python3 -m venv .venv
+                        .venv/bin/python -m pip install --upgrade pip
+                        .venv/bin/pip install -r requirements.txt
+                    '''
+                }
+            }
+        }
+        stage ("Unit Test and Coverage") {
+            steps {
+                dir('src/emailservice') {
+                    sh '''
+                        .venv/bin/python -m pytest \
+                            --junitxml=test-results.xml \
+                            --cov=. \
+                            --cov-report=xml:coverage.xml \
+                            --cov-report=term \
+                            --cov-fail-under=80
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/emailservice/test-results.xml'
+                    archiveArtifacts 'src/emailservice/coverage.xml'
+                }
+            }
+        }
+        stage ("Bandit SAST scan") {
+            steps {
+                dir('src/emailservice') {
+                    sh '''
+                    .venv/bin/bandit -r . \
+                    -x ./.venv,./test \
+                    -ll \
+                    -f json
+                    -o bandit-report.json
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/emailservice/bandit-report.json'
+                }
+            }
+        }
+        stage ("Sonar Qube Analysis") {
+            steps {
+                dir('src/emailservice') {
+                    withSonarQubeEnv('sonar-server') {
+                        sh '''
+                            $SCANNER_HOME/bin/sonar-scanner \
+                                -Dsonar.projectKey=emailservice \
+                                -Dsonar.projectName=emailservice \
+                                -Dsonar.source=. \
+                                -Dsonar.python.coverage.reportPaths=coverage.xml \
+                                -Dsonar.python.xunit.reportPath=test.xml
+                        '''
+                    }
+                }
+            }
+        }
+        stage ("Quality Gate") {
+            steps {
+                script {
+                    timeout(time: 3, unit: 'MINUTES') {
+                        waitForQualityGate abortPipeline: true, credentialsId: 'sonar-token'
+                    }
+                }
+            }
+        }
+        stage ("Dependency Vulnerability Scan") {
+            steps {
+                dir('src/emailservice') {
+                    sh '''
+                        .venv/bin/pip-audit \
+                            -r requirements.txt \
+                            -f json \
+                            -o pip-audit-report.json
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/emailservice/pip-audit-report.json'
+                }
+            }
+        }
+        stage ("Trivy FS scan") {
+            steps {
+                dir('src/emailservice') {
+                    sh '''
+                        trivy fs .\
+                            --scanners vuln,misconfig,secret \
+                            --severity HIGH,CRITICAL \
+                            --exit-code 1 \
+                            --format json \
+                            --output trivy-fs-emailservice.json
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/emailservice/trivy-fs-emailservice.json'
+                }
+            }
+        }
+        stage ("Docker Build") {
+            steps {
+                dir('src/emailservice') {
+                    env.IMAGE_TAG = $DOCKER_IMAGE:$BUILD_NUMBER
+                    sh "docker build -t $IMAGE_NAME ."
+                    sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                }
+            }
+        }
+        stage ("Trivy Image Scan") {
+            steps {
+                dir('src/emailservice') {
+                    sh ''' 
+                        trivy image \
+                            --severity HIGH,CRITICAL \
+                            --exit-code 1 \
+                            --format json \
+                            --o trivy-image-emailservice.json \
+                            $IMAGE_NAME
+                        '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/emailservice/trivy-image-emailservice.json'
+                }
+            }
+        }
+        stage ("Docker Push") {
+            steps {
+                dir('src/emailservice') {
+                    withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
+                        sh '''
+                        docker push ${env.IMAGE_TAG}
+                        docker tag ${env.IMAGE_TAG} DOCKER_NAME:latest
+                        docker push DOCKER_NAME:latest
+                        '''
+                    }
+                }
+            }
+        }
+    }    
+}

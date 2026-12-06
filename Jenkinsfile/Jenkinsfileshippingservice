@@ -1,0 +1,150 @@
+pipeline {
+    agent any
+
+    tools {
+        go 'go1.25'
+    }
+
+    environment {
+        SCANNER_HOME= tool 'sonar-scanner'
+        IMAGE_NAME= 'shippingservice'
+        DOCKER_NAME= 'ajaygnanam/shippingservice'
+        GO_BIN_PATH= '$(go env GOPATH)/bin'
+    }
+    stages {
+        stage ("Clean Workspace") {
+            steps {
+                cleanWs()
+            }
+        }
+        stage ("Git Checkout") {
+            steps {
+                git branch: 'main', url: 'https://github.com/ajaygnanam300802/Google-microservices.git'
+            }
+        }
+        stage ("Go security check") {
+            steps {
+                dir('src/shippingservice') {
+                    script {
+                        sh '''
+                        export PATH="$PATH:$(go env GOPATH)/bin"
+                        if ! command -v gosec >/dev/null 2>&1; then
+                            go install github.com/securego/gosec/v2/cmd/gosec@latest
+                        fi
+                            gosec -fmt=sonarqube -out=gosec-report.json ./...
+
+                        '''
+                    }
+
+                }
+            }
+        }
+        stage ("Go Test") {
+            steps {
+                dir('src/shippingservice') {
+                    sh '''
+                        go test -v -json -coverprofile=coverage.out ./... > test-report.json
+                    '''
+                }
+            }
+        }
+        stage ("Sonarqube Analysis") {
+            steps {
+                dir('src/shippingservice') {
+                    withSonarQubeEnv('sonar-server') {
+                        sh '''
+                            ${SCANNER_HOME}/bin/sonar-scanner \
+                                -Dsonar.projectKey=shippingservice \
+                                -Dsonar.projectName=shippingservice \
+                                -Dsonar.sources=. \
+                                -Dsonar.go.tests.reportPaths=test-report.json \
+                                -Dsonar.go.coverage.reportPaths=coverage.out \
+                                -Dsonar.go.gosec.reportPaths=gosec-report.json
+                                '''
+                    } 
+                }
+            }
+        }
+        stage ("Quality Gate Metrix") {
+            steps {
+                timeout(time: 3, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true, credentialsId: 'sonar-token'
+                }
+            }
+        }
+        stage ("Go Build") {
+            steps {
+                dir('src/shippingservice') {
+                    sh "CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o app ."
+                }
+            }
+        }
+        stage ("Go Dependency Check") {
+            steps {
+                dir('src/shippingservice') {
+                    sh '''
+                        export PATH="$PATH:$(go env GOPATH)/bin"
+                        if ! command -v govulncheck >/dev/null 2>&1; then
+                            go install golang.org/x/vuln/cmd/govulncheck@latest
+                        fi
+                        govulncheck ./...
+                    '''
+                }
+            }
+        }
+        stage ("Trivy FS Scan") {
+            steps {
+                dir('src/shippingservice') {
+                    sh '''
+                        trivy fs .\
+                            --scanners vuln,secret,misconfig \
+                            --severity HIGH,CRITICAL \
+                            --exit-code 1 \
+                            --format table \
+                            > trivy-fs-report.txt || true
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts 'src/shippingservice/trivy-fs-report.txt'
+                }
+            }
+        }
+        stage ("Docker Image Build") {
+            steps {
+                dir('src/shippingservice') {
+                    env.IMAGE_TAG = "$DOCKER_IMAGE:$(BUILD_NUMBER)"
+                    sh "docker build -t $IMAGE_NAME ."
+                    sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                }
+            }
+        }
+        stage ("Trivy Image Scan") {
+            steps {
+                dir('src/shippingservice') {
+                    sh '''
+                        trivy image -f table -o trivy-image-shippingservice.txt ${env.IMAGE_TAG}
+                        trivy image -f json -o trivy-image-shippingservice.json ${env.IMAGE_TAG}
+                        trivy image --severity HIGH,CRITICAL --exit-code 1 ${env.IMAGE_TAG} || true
+                    ''' 
+                }
+            }
+        }
+        stage ("Docker Tag and Build") {
+            steps {
+                dir('src/shippingservice') {
+                    script {
+                        withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
+                            docker login -u "ajaygnanam" --password-stdin
+                            sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                            sh "docker push ${env.IMAGE_TAG}"
+                            sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}:latest"
+                            sh "docker push ${env.IMAGE_TAG}:latest"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
