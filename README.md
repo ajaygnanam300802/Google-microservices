@@ -2,19 +2,6 @@
 
 ## This project Forked from the https://github.com/GoogleCloudPlatform/microservices-demo (Org source)
 
-## For more projects, check out  
-[https://harishnshetty.github.io/projects.html](https://harishnshetty.github.io/projects.html)
-
-[![Video Tutorial](https://github.com/harishnshetty/image-data-project/blob/5d2e06ffa3dd7687607b0c7d4892a6b161c077f9/10%20microservice%20online%20shop%20project.jpg)](https://youtu.be/KNH_qe1vJAg)
-
-**Online Boutique** is a cloud-first microservices demo application.  The application is a
-web-based e-commerce app where users can browse items, add them to the cart, and purchase them.
-
-
-## Architecture
-
-[![Architecture of
-microservices](/docs/img/architecture-diagram.png)](https://youtu.be/KNH_qe1vJAg)
 
 
 | Service                                              | Language      | Description                                                                                                                       |
@@ -30,12 +17,6 @@ microservices](/docs/img/architecture-diagram.png)](https://youtu.be/KNH_qe1vJAg
 | [recommendationservice](/src/recommendationservice) | Python        | Recommends other products based on what's given in the cart.                                                                      |
 | [loadgenerator](/src/loadgenerator)                 | Python/Locust | Continuously sends requests imitating realistic user shopping flows to the frontend.                                              |
 | [adservice](/src/adservice)                         | Java          | Provides text ads based on given context words.                                                                                   |
-
-## Screenshots
-
-| Home Page                                                                                                         | Checkout Screen                                                                                                    |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| [![Screenshot of store homepage](/docs/img/online-boutique-frontend-1.png)](/docs/img/online-boutique-frontend-1.png) | [![Screenshot of checkout screen](/docs/img/online-boutique-frontend-2.png)](/docs/img/online-boutique-frontend-2.png) |
 
 
 ## Table of Contents
