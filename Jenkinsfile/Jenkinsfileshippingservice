@@ -8,7 +8,7 @@ pipeline {
     environment {
         SCANNER_HOME= tool 'sonar-scanner'
         IMAGE_NAME= 'shippingservice'
-        DOCKER_NAME= 'ajaygnanam/shippingservice'
+        DOCKER_NAME= 'ajay3008/shippingservice'
         GO_BIN_PATH= '$(go env GOPATH)/bin'
     }
     stages {
@@ -136,7 +136,7 @@ pipeline {
                 dir('src/shippingservice') {
                     script {
                         withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
-                            docker login -u "ajaygnanam" --password-stdin
+                            sh "docker login -u ajay3008 --password-stdin"
                             sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
                             sh "docker push ${env.IMAGE_TAG}"
                             sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}:latest"

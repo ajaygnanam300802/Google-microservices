@@ -8,7 +8,7 @@ pipeline {
 
     environment {
         SCANNER_HOME = tool 'sonar-scanner'
-        DOCKER_IMAGE = 'ajaygnanam/currencyservice'
+        DOCKER_IMAGE = 'ajay3008/currencyservice'
         IMAGE_NAME = 'currencyservice'
     }
 
@@ -115,7 +115,7 @@ pipeline {
                 dir(src/currencyservice) {
                     withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
                         sh '''
-                            docker login -u ajaygnanam --password-stdin
+                            docker login -u ajay3008 --password-stdin
                             docker tag $IMAGE_NAME ${env.IMAGE_TAG}
                             docker push ${env.IMAGE_TAG}
                             docker tag $IMAGE_NAME ${DOCKER_NAME}:latest

@@ -7,7 +7,7 @@ pipeline {
 
     environment {
         SCANNER_HOME = tool 'sonar-scanner'
-        DOCKER_NAME = 'ajayaj3008/frontend'
+        DOCKER_NAME = 'ajay3008/frontend'
         IMAGE_NAME = 'frontend'
         GO_BIN_PATH = '$(go env GOPATH)/bin'
     }
@@ -165,7 +165,7 @@ pipeline {
                         withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
                             sh '''
                             echo "$dockerpwd" | docker login \
-                                -u ajaygnanam \
+                                -u ajay3008 \
                                 --password-stdin
                             '''
                             sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"

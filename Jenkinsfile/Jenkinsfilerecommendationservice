@@ -7,7 +7,7 @@ pipeline {
 
     environment {
         SCANNER_HOME = tool 'sonar-scanner'
-        DOCKER_IMAGE = 'ajaygnanam/recommendationservice'
+        DOCKER_IMAGE = 'ajay3008/recommendationservice'
         IMAGE_NAME = 'recommendationservice'
         PYTHON = 'python3'
     }
@@ -159,7 +159,7 @@ pipeline {
             steps {
                 script {
                     withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
-                        sh "docker login -u "ajaygnanam" --password-stdin"
+                        sh "docker login -u ajay3008 --password-stdin"
                         sh "docker push ${env.IMAGE_TAG}"
                         sh "docker tag ${env.IMAGE_TAG} $DOCKER_NAME:latest"
                         sh "docker push $DOCKER_NAME:latest"

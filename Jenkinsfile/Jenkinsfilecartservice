@@ -6,7 +6,7 @@ pipeline {
     }
     environment {
         SCANNER_HOME = tool 'sonar-server'
-        DOCKER_IMAGE = 'ajaygnanam/cartservice'
+        DOCKER_IMAGE = 'ajay3008/cartservice'
         IMAGE_NAME = 'cartservice'
     }
 
@@ -98,7 +98,7 @@ pipeline {
         }
         stage ("Docker Image") {
             steps {
-                dir('src/cartservice') {
+                dir('src/cartservice/src') {
                     script {
                         env.IMAGE_TAG = "$DOCKER_IMAGE:${BUILD_NUMBER}"
                         sh "docker build -t $IMAGE_NAME ."
@@ -124,7 +124,7 @@ pipeline {
             steps {
                 dir('src/cartservice') {
                     withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
-                        sh "docker login -u ajaygnanam --password-stdin"
+                        sh "docker login -u ajay3008 --password-stdin"
                         sh "docker push ${env.IMAGE_TAG}"
                         sh "docker tag ${env.IMAGE_TAG} $DOCKER_NAME:latest"
                         sh "docker push $DOCKER_NAME:latest"

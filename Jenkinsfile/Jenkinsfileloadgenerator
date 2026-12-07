@@ -7,7 +7,7 @@ pipeline {
     
     environment {
         SCANNER_HOME = tool 'sonar-scanner'
-        DOCKER_NAME = 'ajaygnanam/loadgenerator'
+        DOCKER_NAME = 'ajay3008/loadgenerator'
         IMAGE_NAME = 'loadgenerator'
     }
 
@@ -167,7 +167,7 @@ pipeline {
             steps {
                 withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
                     sh '''
-                    docker login -u "ajaygnanam" --password-stdin
+                    docker login -u "ajay3008" --password-stdin
                     docker push ${env.IMAGE_TAG}
                     docker tag ${env.IMAGE_TAG} $DOCKER_IMAGE:latest
                     docker push $DOCKER_IMAGE:latest
