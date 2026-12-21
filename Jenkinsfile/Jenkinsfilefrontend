@@ -133,7 +133,7 @@ pipeline {
                 }
             }
         }
-        stage(Docker Build) {
+        stage('Docker Build') {
             steps {
                 dir('src/frontend') {
                     script {
@@ -144,7 +144,7 @@ pipeline {
                 }
             }
         }
-        stage(Trivy Image Scan) {
+        stage('Trivy Image Scan') {
             steps {
                 dir('src/frontend') {
                     script {
@@ -158,7 +158,7 @@ pipeline {
             }
 
         }
-        stage(Docker Tag and Push) {
+        stage('Docker Tag and Push') {
             steps {
                 dir('src/frontend') {
                     script {
