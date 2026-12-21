@@ -100,11 +100,11 @@ pipeline {
             steps {
                 dir('src/checkoutservice') {
                     sh '''
-                        trivy fs .\
+                        trivy fs . \
                             --scanners vuln,secret,misconfig \
                             --severity HIGH,CRITICAL \
                             --exit-code 1 \
-                            --format table
+                            --format table \
                             > trivy-fs-report.txt || true
                             '''
                 }
