@@ -69,7 +69,7 @@ pipeline {
                         additionalArguments: '''
                         --scan ./
                         --format XML
-                        --out dependency-check-report.xml
+                        --out dependency-check-cartservice.xml
                         --noupdate
                     '''
                     )
