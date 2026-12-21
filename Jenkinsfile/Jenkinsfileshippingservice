@@ -114,9 +114,11 @@ pipeline {
         stage ("Docker Image Build") {
             steps {
                 dir('src/shippingservice') {
-                    env.IMAGE_TAG = "$DOCKER_NAME:${BUILD_NUMBER}"
-                    sh "docker build -t $IMAGE_NAME ."
-                    sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                    script {
+                        env.IMAGE_TAG = "$DOCKER_NAME:${BUILD_NUMBER}"
+                        sh "docker build -t $IMAGE_NAME ."
+                        sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                    }
                 }
             }
         }
