@@ -130,11 +130,11 @@ pipeline {
             steps {
                 dir('src/checkoutservice') {
                     script {
-                        sh '''
+                        sh """
                         trivy image -f table -o trivy-image-checkoutservice.txt ${env.IMAGE_TAG} 
                         trivy image -f json -o trivy-image-checkoutservice.json ${env.IMAGE_TAG}
                         trivy image --exit-code 1 --severity HIGH,CRITICAL ${env.IMAGE_TAG} || true
-                        '''
+                        """
                     }
                 }
             }
