@@ -26,6 +26,10 @@ pipeline {
                 dir('src/cartservice') {
                     withSonarQubeEnv('sonar-server') {
                         sh '''
+                            export PATH="$PATH:$HOME/.dotnet/tools"
+                            if ! command -v dotnet-sonarscanner >/dev/null 2>&1; then
+                                dotnet tool install --global dotnet-sonarscanner
+                            fi
                             dotnet sonarscanner begin \
                             /k:"cartservice" \
                             /n:"cartservice" \
