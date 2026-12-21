@@ -69,7 +69,8 @@ pipeline {
                         additionalArguments: '''
                         --scan ./
                         --format XML
-                        --out dependency-check-report.xml 
+                        --out dependency-check-report.xml
+                        --noupdate
                     '''
                     )
                     dependencyCheckPublisher pattern: 'dependency-check-cartservice.xml'
