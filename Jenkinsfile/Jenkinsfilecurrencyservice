@@ -80,7 +80,7 @@ pipeline {
             }
             post {
                 always {
-                    archiveArtifacts artifacts: 'src/currencyservice/trivy-fs-report.txt'
+                    archiveArtifacts 'src/currencyservice/trivy-fs-report.txt'
                 }
             }
         }
