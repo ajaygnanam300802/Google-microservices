@@ -28,9 +28,9 @@ pipeline {
                 dir('src/frontend') {
                     script {
                         sh '''
-                        export PATH= "$PATH:$(go env GOPATH)/bin"
+                        export PATH="$PATH:$(go env GOPATH)/bin"
                         if ! command -v gosec &> /dev/null;  then
-                        gosec install github.com/securego/gosec/v2/cmd/gosec@latest
+                        go install github.com/securego/gosec/v2/cmd/gosec@latest
                         fi
 
                         gosec -fmt=sonarqube -out=gosec-report.json -no-fail ./...
