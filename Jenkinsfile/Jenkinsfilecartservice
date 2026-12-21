@@ -34,9 +34,9 @@ pipeline {
                             /k:"cartservice" \
                             /n:"cartservice" \
                             /d:sonar.host.url="\${SONAR_HOST_URL}" \
-                            /d:sonar.token="\${SONAR_AUTH_TOKEN}" \
-                            /d:sonar.cs.opencover.reportsPaths="coverage-cartservice.xml"
+                            /d:sonar.token="\${SONAR_AUTH_TOKEN}"
                         '''
+                        sh 'dotnet restore'
                         sh 'dotnet build --no-restore --configuration Release'
                         sh 'dotnet sonarscanner end /d:sonar.token="\${SONAR_AUTH_TOKEN}"'
                     }
