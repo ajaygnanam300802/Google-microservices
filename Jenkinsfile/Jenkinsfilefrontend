@@ -63,7 +63,7 @@ pipeline {
             steps {
                 dir ('src/frontend') {
                 // 'SonarQubeServer' must match the server name in Manage Jenkins -> System
-                withSonarQubeEnv('SonarQubeServer') {
+                withSonarQubeEnv('sonar-server') {
                     sh '''
                     ${SCANNER_HOME}/bin/sonar-scanner \
                         -Dsonar.projectKey=frontend \
