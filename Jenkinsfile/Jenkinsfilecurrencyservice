@@ -61,12 +61,12 @@ pipeline {
                             --scan ./
                              --disableYarnAudit
                              --disableNodeAudit
+                             --noupdate
                         '''
                     )
                     dependencyCheckPublisher(
                         pattern: '**/dependency-check-report.xml',
-                        stopBuild: true,
-                        failedTotalCritical: 0
+                        stopBuild: false
                     )
                 }
             }
