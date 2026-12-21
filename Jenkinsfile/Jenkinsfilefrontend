@@ -148,11 +148,11 @@ pipeline {
             steps {
                 dir('src/frontend') {
                     script {
-                        sh '''
+                        sh """
                         trivy image -f json -o trivy-image-frontend.json ${env.IMAGE_TAG}
                         trivy image -f table -o trivy-image-frontend.txt ${env.IMAGE_TAG}
                         trivy image --exit-code 1 --severity HIGH,CRITICAL ${env.IMAGE_TAG} || true 
-                        '''
+                        """
                     }
                 }
             }
@@ -163,11 +163,11 @@ pipeline {
                 dir('src/frontend') {
                     script {
                         withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
-                            sh '''
+                            sh """
                             echo "$dockerpwd" | docker login \
                                 -u ajay3008 \
                                 --password-stdin
-                            '''
+                            """
                             sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
                             sh "docker push ${env.IMAGE_TAG}"
                         }
