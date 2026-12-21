@@ -150,8 +150,6 @@ pipeline {
                         withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
                              sh 'echo "$dockerpwd" | docker login -u ajay3008 --password-stdin'
                              sh "docker push ${env.IMAGE_TAG}"
-                             sh "docker tag ${env.IMAGE_TAG} ${env.IMAGE_TAG}:latest"
-                             sh "docker push ${env.IMAGE_TAG}:latest"
                         }
                     }
                 }
