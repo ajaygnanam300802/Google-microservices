@@ -63,6 +63,7 @@ pipeline {
                 dir('src/productcatalogservice') {
                     withSonarQubeEnv('sonar-server') {
                         sh '''
+                            ${SCANNER_HOME}/bin/sonar-scanner \
                             -Dsonar.projectKey=productcatalogservice \
                             -Dsonar.projectName=productcatalogservice \
                             -Dsonar.sources=. \
