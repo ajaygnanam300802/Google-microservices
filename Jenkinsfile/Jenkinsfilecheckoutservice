@@ -7,8 +7,8 @@ pipeline {
 
     environment {
         SCANNER_HOME= tool 'sonar-scanner'
-        IMAGE_NAME= checkoutservice
-        DOCKER_NAME= ajay3008/checkoutservice
+        IMAGE_NAME= 'checkoutservice'
+        DOCKER_NAME= 'ajay3008/checkoutservice'
         GO_BIN_PATH= '$(go env GOPATH)/bin'
     }
     stages {
@@ -67,7 +67,7 @@ pipeline {
         stage ("Quality Gate Metrix") {
             steps {
                 script {
-                    timeout(time: 5, unit: 'MINUTES') {
+                    timeout(time: 3, unit: 'MINUTES') {
                         waitForQualityGate abortPipeline: true, credentialsId: 'sonar-token'
                     }
                 }
@@ -119,7 +119,7 @@ pipeline {
             steps {
                 dir('src/checkoutservice') {
                     script {
-                        env.IMAGE_TAG= $DOCKER_NAME:${BUILD_NUMBER}
+                        env.IMAGE_TAG= "$DOCKER_NAME:${BUILD_NUMBER}"
                         sh "docker build -t $IMAGE_NAME ."
                         sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"   
                     }
@@ -147,8 +147,6 @@ pipeline {
                             sh "docker login -u ajay3008 --password-stdin"
                             sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
                             sh "docker push ${env.IMAGE_TAG}"
-                            sh "docker tag $IMAGE_NAME $DOCKER_NAME:latest"
-                            sh "docker push $DOCKER_NAME:latest"
                             
                         }
                     }
