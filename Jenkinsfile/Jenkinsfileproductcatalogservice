@@ -85,7 +85,7 @@ pipeline {
             steps {
                 dir('src/productcatalogservice') {
                     sh """
-                        CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o bin/${APP_NAME} .
+                        CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o bin/productcatalog .
                     """
                 }
             }
