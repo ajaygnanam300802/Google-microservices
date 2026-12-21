@@ -5,7 +5,7 @@ pipeline {
         dotnetsdk 'dotnet9'
     }
     environment {
-        SCANNER_HOME = tool 'sonar-server'
+        SCANNER_HOME = tool 'sonar-scanner'
         DOCKER_IMAGE = 'ajay3008/cartservice'
         IMAGE_NAME = 'cartservice'
     }
