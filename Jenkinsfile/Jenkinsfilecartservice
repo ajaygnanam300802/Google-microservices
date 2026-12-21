@@ -121,7 +121,7 @@ pipeline {
             }
             post {
                 always {
-                    archiveArtifacts 'src/cartservice'
+                    archiveArtifacts 'src/cartservice/trivy-image-cartservice.*'
                 }
             }
         }
