@@ -148,7 +148,7 @@ pipeline {
                 dir('src/productcatalogservice') {
                     script {
                         withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
-                             sh "docker login -u ajay3008 --password-stdin"
+                             sh "echo "$dockerpwd" | docker login -u ajay3008 --password-stdin"
                              sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
                              sh "docker push ${env.IMAGE_TAG}"
                              sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}:latest"
