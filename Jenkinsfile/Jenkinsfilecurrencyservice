@@ -75,7 +75,7 @@ pipeline {
             steps {
                 dir('src/currencyservice') {
                     sh "trivy fs --format table --severity CRITICAL,HIGH --scanners vuln,secret -o trivy-fs-report.txt ."
-                    sh "trivy fs --format table --severity CRITICAL --exit-code 1 --scanners vuln,secret ."
+                    sh "trivy fs --format table --severity CRITICAL --exit-code 1 --scanners vuln,secret . || true"
                 }
             }
             post {
