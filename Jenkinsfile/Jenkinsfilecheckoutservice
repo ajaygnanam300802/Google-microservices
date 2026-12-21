@@ -53,11 +53,11 @@ pipeline {
                     withSonarQubeEnv('sonar-server') {
                         sh '''
                             ${SCANNER_HOME}/bin/sonar-scanner \
-                            -Dsonar.projectKey=checkoutservice
-                            -Dsonar.projectName=checkoutservice
+                            -Dsonar.projectKey=checkoutservice \
+                            -Dsonar.projectName=checkoutservice \
                             -Dsonar.sources=. \
-                            -Dsonar.go.tests.reportPaths=test-report.json
-                            -Dsonar.go.coverage.reportPaths=coverage.out
+                            -Dsonar.go.tests.reportPaths=test-report.json \
+                            -Dsonar.go.coverage.reportPaths=coverage.out \
                             -Dsonar.go.gosec.reportPaths=gosec-report.json
                         '''
                     }
