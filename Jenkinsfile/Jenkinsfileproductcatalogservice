@@ -27,7 +27,7 @@ pipeline {
                 dir ('src/productcatalogservice') {
                     script {
                         sh '''
-                        export PATH= "$PATH:$(go env GOPATH)/bin"
+                        export PATH="$PATH:$(go env GOPATH)/bin"
                         if ! command -v gosec >/dev/null 2>&1; then
                             echo 'Installing gosec'
                             go install github.com/securego/gosec/v2/cmd/gosec@latest
@@ -61,7 +61,7 @@ pipeline {
         stage ('SonarQube Analysis') {
             steps {
                 dir('src/productcatalogservice') {
-                    withSonarQubeEnv('SonarQube-Server') {
+                    withSonarQubeEnv('sonar-server') {
                         sh '''
                             -Dsonar.projectKey=productcatalogservice \
                             -Dsonar.projectName=productcatalogservice \
@@ -83,9 +83,9 @@ pipeline {
         stage ('Go build') {
             steps {
                 dir('src/productcatalogservice') {
-                    sh '''
+                    sh """
                         CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o bin/${APP_NAME} .
-                    '''
+                    """
                 }
             }
         }
@@ -133,11 +133,11 @@ pipeline {
             steps {
                 dir('src/productcatalogservice') {
                     script {
-                        sh '''
+                        sh """
                         trivy image -f json -o trivy-image-productcatalogservice.json ${env.IMAGE_TAG}
                         trivy image -f table -o trivy-image-productcatalogservice.txt ${env.IMAGE_TAG}
                         trivy image --exit-code 1 --severity HIGH,CRITICAL ${env.IMAGE_TAG} || true
-                        '''
+                        """
                     }
                 }
             }
