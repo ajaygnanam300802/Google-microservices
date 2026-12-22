@@ -7,7 +7,7 @@ pipeline {
     }
 
     environment {
-        SCANNER_HOME= tool 'sonar-server'
+        SCANNER_HOME= tool 'sonar-scanner'
         DOCKER_IMAGE= 'ajay3008/paymentservice'
         IMAGE_NAME= 'paymentservice'
     }
@@ -86,7 +86,7 @@ pipeline {
             steps {
                 dir('src/paymentservice') {
                     script {
-                            env.IMAGE_TAG= "$DOCKER_IMAGE:$(BUILD_NUMBER)"
+                            env.IMAGE_TAG= "$DOCKER_IMAGE:${BUILD_NUMBER}"
                             sh "docker build -t $IMAGE_NAME ."
                             sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
                     }
@@ -110,9 +110,8 @@ pipeline {
             steps {
                 dir('src/paymentservice') {
                     withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
-                        sh "docker login -u ajay3008 --password-stdin"
+                        echo "$dockerpwd" | docker login -u ajay3008 --password-stdin
                         sh "docker push ${env.IMAGE_TAG}"
-                        sh "docker tag ${IMAGE_NAME} ${DOCKER_NAME}:latest"
                     }
                 }
             }
