@@ -112,7 +112,7 @@ pipeline {
         }
         stage ("Docker Tag and Push") {
             steps {
-                dir(src/currencyservice) {
+                dir('src/currencyservice') {
                     script {
                         withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
                             sh """
