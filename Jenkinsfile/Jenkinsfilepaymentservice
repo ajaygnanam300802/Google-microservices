@@ -56,14 +56,17 @@ pipeline {
         }
         stage ("OWASP FS Scan") {
             steps {
-                dir('src/paymentservice') {
-                    odcInstallation: 'dp-check',
-                     dependencyCheck additionalArguments: '''
-                    --scan ./
-                    --disableYarnAudit
-                    --disableNodeAudit
-                    ''',
-                    dependencyCheckPublisher pattern: '**/dependency-check-report.xml',
+                dir('src/paymentservice') {    
+                    dependencyCheck(
+                        odcInstallation: 'dp-check',
+                        additionalArguments: '''
+                        --scan ./
+                        --disableYarnAudit
+                        --disableNodeAudit
+                        --noupdate
+                        '''
+                        )
+                dependencyCheckPublisher pattern: '**/dependency-check-report.xml'
 
                 }
             }
