@@ -32,14 +32,14 @@ pipeline {
             }
         }
         stage ("SonarQube Analysis") {
-            steps{
+            steps {
                 dir('src/paymentservice') {
                     withSonarQubeEnv('sonar-server') {
                         sh '''
                             $SCANNER_HOME/bin/sonar-scanner \
                                 -Dsonar.projectKey=paymentservice \
                                 -Dsonar.projectName=paymentservice \
-                                -Dsonar.sources= .
+                                -Dsonar.sources=.
                             '''
                     }
                 }
