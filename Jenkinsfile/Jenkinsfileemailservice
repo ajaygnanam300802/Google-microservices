@@ -48,8 +48,8 @@ pipeline {
             }
             post {
                 always {
-                    archiveArtifacts 'src/emailservice/test-results.xml', allowEmptyArchive: true
-                    archiveArtifacts 'src/emailservice/coverage.xml', allowEmptyArchive: true
+                    archiveArtifacts 'src/emailservice/test-results.xml'
+                    archiveArtifacts 'src/emailservice/coverage.xml'
                 }
             }
         }
