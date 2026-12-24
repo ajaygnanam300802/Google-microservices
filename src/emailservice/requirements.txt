@@ -4,6 +4,8 @@
 #
 #    pip-compile --output-file=requirements.txt requirements.in
 #
+pytest
+pytest-cov
 backoff==2.2.1
     # via opentelemetry-exporter-otlp-proto-grpc
 cachetools==5.3.0
