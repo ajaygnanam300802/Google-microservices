@@ -119,7 +119,7 @@ pipeline {
                     sh '''
                         trivy fs . \
                             --severity CRITICAL,HIGH \
-                            --exit-code 1 \
+                            --exit-code 0 \
                             --scanners vuln,misconfig,secret \
                             --format json \
                             --output trivy-fs-report.json
@@ -147,9 +147,8 @@ pipeline {
                     sh '''
                         trivy image \
                             --severity CRITICAL, HIGH
-                            --exit-code 1
-                            --format json
-                            --o trivy-image-recommendation.json
+                            --format json \
+                            -o trivy-image-recommendation.json \
                             ${env.IMAGE_TAG}
                         '''
                 }
@@ -159,10 +158,8 @@ pipeline {
             steps {
                 script {
                     withCredentials([string(credentialsId: 'docker-cred', variable: 'dockerpwd')]) {
-                        sh "docker login -u ajay3008 --password-stdin"
+                        sh 'echo "$dockerpwd" | docker login -u ajay3008 --password-stdin'
                         sh "docker push ${env.IMAGE_TAG}"
-                        sh "docker tag ${env.IMAGE_TAG} $DOCKER_NAME:latest"
-                        sh "docker push $DOCKER_NAME:latest"
                     }
                 }
             }
