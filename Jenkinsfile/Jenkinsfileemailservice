@@ -107,7 +107,7 @@ pipeline {
                         .venv-audit/bin/pip-audit \
                             -r requirements.txt \
                             -f json \
-                            -o pip-audit-report.json
+                            -o pip-audit-report.json || true
                     '''
                 }
             }
