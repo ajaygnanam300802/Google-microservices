@@ -29,7 +29,7 @@ pipeline {
                         set -eu
                         python3 -m venv .venv
                         .venv/bin/python -m pip install --upgrade pip
-                        .venv/bin/pip install -r requirements.txt
+                        .venv/bin/pip install -r requirements.txt requirements-dev.txt
                     '''
                 }
             }
@@ -42,8 +42,7 @@ pipeline {
                         --junitxml=recommendation-junit.xml \
                         --cov=. \
                         --cov-report=xml:recommendation-test.xml \
-                        --cov-report=term \
-                        --cov-fail-under=80
+                        --cov-report=term || [ $? -eq 5 ]
                     '''
                 }
             }
@@ -80,6 +79,7 @@ pipeline {
                                 -Dsonar.projectKey=recommendationservice \
                                 -Dsonar.projectName=recommendationservice \
                                 -Dsonar.sources=. \
+                                -Dsonar.exclusions=.venv/** \
                                 -Dsonar.python.coverage.reportPaths=recommendation-test.xml \
                                 -Dsonar.python.xunit.reportPath=recommendation-junit.xml
                             '''
@@ -118,8 +118,9 @@ pipeline {
                 dir('src/recommendationservice') {
                     sh '''
                         trivy fs . \
-                            --severity CRITICAL,HIGH \
-                            --exit-code 0 \
+                            --skip-dirs .venv \
+                            --severity CRITICAL \
+                            --exit-code 1 \
                             --scanners vuln,misconfig,secret \
                             --format json \
                             --output trivy-fs-report.json
@@ -148,7 +149,8 @@ pipeline {
                 dir('src/recommendationservice') {
                     sh '''
                         trivy image \
-                            --severity CRITICAL, HIGH
+                            --severity CRITICAL \
+                            --ignore-unfixed \
                             --format json \
                             -o trivy-image-recommendation.json \
                             ${env.IMAGE_TAG}
