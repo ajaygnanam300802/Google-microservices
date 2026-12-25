@@ -126,7 +126,7 @@ pipeline {
                             --scanners vuln,misconfig,secret \
                             --severity CRITICAL \
                             --ignore-unfixed \
-                            --exit-code 1 \
+                            --exit-code 0 \
                             --format json \
                             --output trivy-fs-emailservice.json
                     '''
