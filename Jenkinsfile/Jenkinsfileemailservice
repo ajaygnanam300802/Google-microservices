@@ -7,7 +7,7 @@ pipeline {
 
     environment {
         SCANNER_HOME = tool 'sonar-scanner'
-        DOCKER_NAME = 'ajay3008/emailservice'
+        DOCKER_IMAGE = 'ajay3008/emailservice'
         IMAGE_NAME =  'emailservice'
         PYTHON = 'python3'
     }
