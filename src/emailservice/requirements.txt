@@ -6,6 +6,8 @@
 #
 pytest
 pytest-cov
+bandit==1.8.0
+pip-audit==2.7.3
 backoff==2.2.1
     # via opentelemetry-exporter-otlp-proto-grpc
 cachetools==5.3.0
