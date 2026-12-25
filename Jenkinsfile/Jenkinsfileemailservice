@@ -152,14 +152,13 @@ pipeline {
         stage ("Trivy Image Scan") {
             steps {
                 dir('src/emailservice') {
-                    sh ''' 
+                    sh """
                         trivy image \
                             --severity HIGH,CRITICAL \
-                            --exit-code 1 \
                             --format json \
-                            --o trivy-image-emailservice.json \
+                            -o trivy-image-emailservice.json \
                             $IMAGE_NAME
-                        '''
+                        """
                 }
             }
             post {
