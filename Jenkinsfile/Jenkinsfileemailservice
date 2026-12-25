@@ -104,7 +104,7 @@ pipeline {
             steps {
                 dir('src/emailservice') {
                     sh '''
-                        .venv/bin/pip-audit \
+                        .venv-audit/bin/pip-audit \
                             -r requirements.txt \
                             -f json \
                             -o pip-audit-report.json
