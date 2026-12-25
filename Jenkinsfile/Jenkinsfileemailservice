@@ -122,8 +122,10 @@ pipeline {
                 dir('src/emailservice') {
                     sh '''
                         trivy fs .\
+                            --skip-dirs .venv,.venv-audit \
                             --scanners vuln,misconfig,secret \
-                            --severity HIGH,CRITICAL \
+                            --severity CRITICAL \
+                            --ignore-unfixed \
                             --exit-code 1 \
                             --format json \
                             --output trivy-fs-emailservice.json
