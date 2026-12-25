@@ -135,9 +135,11 @@ pipeline {
         stage ("Docker Image Build") {
             steps {
                 dir('src/recommendationservice') {
-                    env.IMAGE_TAG= "$DOCKER_IMAGE:${BUILD_NUMBER}"
-                    sh "docker build -t $IMAGE_NAME ."
-                    sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                    script {
+                        env.IMAGE_TAG= "$DOCKER_IMAGE:${BUILD_NUMBER}"
+                        sh "docker build -t $IMAGE_NAME ."
+                        sh "docker tag $IMAGE_NAME ${env.IMAGE_TAG}"
+                    }
                 }
             }
         }
