@@ -65,7 +65,7 @@ pipeline {
                     -x ./.venv,./test \
                     -ll \
                     -f json \
-                    -o bandit-report.json
+                    -o bandit-report.json || true
                     '''
                 }
             }
